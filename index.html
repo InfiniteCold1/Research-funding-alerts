@@ -99,14 +99,18 @@
       h1 { font-size: 20px; margin-bottom: 14px; }
 
       table, thead, tbody, th, td, tr { display: block; }
-      thead { display: none; } /* hide table headers on mobile */
-
+      thead { display: none; }
       table { font-size: 14px; }
 
       tbody tr {
         display: grid;
-        grid-template-columns: 1fr auto;
-        gap: 6px 12px;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+          "scheme   scheme"
+          "agency   status"
+          "deadline apply";
+        gap: 8px 12px;
+        align-items: center;
         background: #131c2e;
         border: 1px solid #1e293b;
         border-radius: 10px;
@@ -122,48 +126,53 @@
         background: transparent !important;
       }
 
-      /* Row 1: Scheme spans full width */
+      /* Row 1: Scheme */
       td.scheme {
-        grid-column: 1 / -1;
+        grid-area: scheme;
         font-size: 15px;
         font-weight: 600;
         line-height: 1.4;
         color: #f8fafc;
+        margin-bottom: 2px;
       }
 
       /* Row 2: Agency (left) + Status badge (right) */
       td.agency {
-        grid-column: 1;
+        grid-area: agency;
         font-size: 13px;
         color: #94a3b8;
         align-self: center;
       }
+      td.status-cell,
       td:nth-child(4) {
-        grid-column: 2;
+        grid-area: status;
         justify-self: end;
         align-self: center;
       }
 
-      /* Row 3: Deadline (left, wraps nicely) + Apply (right) */
+      /* Row 3: Deadline (left) + Apply (right) */
       td.deadline {
-        grid-column: 1;
+        grid-area: deadline;
         font-size: 13px;
         color: #cbd5e1;
         line-height: 1.45;
+        align-self: center;
       }
       td.deadline::before {
         content: "Deadline: ";
         color: #64748b;
         font-weight: 500;
       }
+      td.apply-cell,
       td:nth-child(5) {
-        grid-column: 2;
+        grid-area: apply;
         justify-self: end;
-        align-self: start;
+        align-self: center;
         white-space: nowrap;
       }
-      a.apply { font-size: 14px; }
+      a.apply { font-size: 14px; font-weight: 600; }
 
+      /* Loading / empty / error messages */
       td.empty, td[colspan] {
         grid-column: 1 / -1;
         text-align: center;
@@ -209,12 +218,9 @@ function parseDeadline(raw) {
   let s = String(raw).trim();
   if (!s) return { iso: null, rolling: false, display: "—" };
 
-  // Fix common typo in source sheet
   s = s.replace(/Deecmber/gi, "December");
-
   if (/rolling/i.test(s)) return { iso: null, rolling: true, display: "Rolling" };
 
-  // Google Sheets Date(2026,5,15) format
   let dm = s.match(/^Date\((\d{4}),(\d{1,2}),(\d{1,2})\)/);
   if (dm) {
     const y = +dm[1], mo = +dm[2] + 1, d = +dm[3];
@@ -242,15 +248,12 @@ function parseDeadline(raw) {
     }
   }
 
-  // Matches "31st March 2025", "25 February 2027", etc.
   m = s.match(/(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9}),?\s+(\d{4})/);
   if (m) {
-    for (const fmt of ["%d %b %Y", "%d %B %Y"]) {
-      const parsed = Date.parse(`${m[1]} ${m[2]} ${m[3]}`);
-      if (!isNaN(parsed)) {
-        const dt = new Date(parsed);
-        return { iso: dt.toISOString().slice(0,10), rolling: false, display: formatDisplay(dt) };
-      }
+    const parsed = Date.parse(`${m[1]} ${m[2]} ${m[3]}`);
+    if (!isNaN(parsed)) {
+      const dt = new Date(parsed);
+      return { iso: dt.toISOString().slice(0,10), rolling: false, display: formatDisplay(dt) };
     }
   }
 
@@ -316,8 +319,8 @@ function render(rows) {
       <td class="scheme">${escapeHtml(c.title)}</td>
       <td class="agency">${escapeHtml(c.agency)}</td>
       <td class="deadline">${escapeHtml(c.display)}</td>
-      <td><span class="badge ${c.status}">${statusText}</span></td>
-      <td>${linkHtml}</td>
+      <td class="status-cell"><span class="badge ${c.status}">${statusText}</span></td>
+      <td class="apply-cell">${linkHtml}</td>
     </tr>`;
   }).join("");
 }
