@@ -52,6 +52,16 @@
     }
     a.apply:hover { text-decoration: underline; }
     .empty { color: #64748b; padding: 40px 12px; text-align: center; }
+    .retry {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 8px 16px;
+      border-radius: 6px;
+      background: #1e293b;
+      color: #7dd3fc;
+      text-decoration: none;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -72,6 +82,17 @@
 
 <script>
 const SHEET_URL = "https://opensheet.elk.sh/1t352KbG0gFpu_QK7BVjBrcwLy5Kthq4JmHRy_AtVHUM/Sheet1";
+const BUST = "?t=" + Date.now();
+
+// Direct first, then several CORS-friendly proxies.
+// Some Indian ISPs block opensheet.elk.sh directly — the proxies fetch
+// it server-side and hand the JSON back to the browser.
+const SOURCES = [
+  SHEET_URL + BUST,
+  "https://api.allorigins.win/raw?url=" + encodeURIComponent(SHEET_URL + BUST),
+  "https://corsproxy.io/?" + encodeURIComponent(SHEET_URL + BUST),
+  "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(SHEET_URL + BUST)
+];
 
 function formatDisplay(dt) {
   return dt.toLocaleDateString("en-GB", {
@@ -114,66 +135,86 @@ function parseDeadline(raw) {
   return { iso: null, rolling: false, display: s };
 }
 
-fetch(SHEET_URL + "?t=" + Date.now())
-  .then(r => r.json())
-  .then(rows => {
-    const todayIso = new Date().toISOString().slice(0,10);
-    const todayUtc = new Date(todayIso + "T00:00:00Z");
+async function loadRows() {
+  let lastError = null;
+  for (const url of SOURCES) {
+    try {
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      if (Array.isArray(data)) return data;
+      throw new Error("Response is not an array");
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error("All sources failed");
+}
 
-    const calls = [];
-    for (const row of rows) {
-      const scheme = (row["Scheme"] || row["Title"] || "").trim();
-      if (!scheme) continue;
+function render(rows) {
+  const todayIso = new Date().toISOString().slice(0,10);
+  const todayUtc = new Date(todayIso + "T00:00:00Z");
 
-      const dl = parseDeadline(row["Deadline"]);
-      const link = (row["Link"] || row["URL"] || "").trim();
+  const calls = [];
+  for (const row of rows) {
+    const scheme = (row["Scheme"] || row["Title"] || "").trim();
+    if (!scheme) continue;
 
-      let status = "unknown";
-      if (dl.rolling) {
-        status = "rolling";
-      } else if (dl.iso) {
-        const dlDate = new Date(dl.iso + "T00:00:00Z");
-        const delta = Math.round((dlDate - todayUtc) / 86400000);
-        if (delta < 0) status = "closed";
-        else if (delta <= 7) status = "closing_soon";
-        else status = "open";
-      }
+    const dl = parseDeadline(row["Deadline"]);
+    const link = (row["Link"] || row["URL"] || "").trim();
 
-      if (status === "closed") continue;
-
-      calls.push({
-        title: scheme,
-        deadline: dl.iso,
-        display: dl.display,
-        status,
-        url: link
-      });
+    let status = "unknown";
+    if (dl.rolling) {
+      status = "rolling";
+    } else if (dl.iso) {
+      const dlDate = new Date(dl.iso + "T00:00:00Z");
+      const delta = Math.round((dlDate - todayUtc) / 86400000);
+      if (delta < 0) status = "closed";
+      else if (delta <= 7) status = "closing_soon";
+      else status = "open";
     }
 
-    calls.sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
+    if (status === "closed") continue;
 
-    const tbody = document.getElementById("rows");
-    if (!calls.length) {
-      tbody.innerHTML = '<tr><td colspan="4" class="empty">No open calls right now.</td></tr>';
-      return;
-    }
+    calls.push({
+      title: scheme,
+      deadline: dl.iso,
+      display: dl.display,
+      status,
+      url: link
+    });
+  }
 
-    tbody.innerHTML = calls.map(c => {
-      const linkHtml = c.url
-        ? `<a class="apply" href="${c.url}" target="_blank" rel="noopener">Apply →</a>`
-        : "—";
-      const statusText = c.status.replace("_", " ");
-      return `<tr>
-        <td class="scheme">${c.title}</td>
-        <td class="deadline">${c.display}</td>
-        <td><span class="badge ${c.status}">${statusText}</span></td>
-        <td>${linkHtml}</td>
-      </tr>`;
-    }).join("");
-  })
+  calls.sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
+
+  const tbody = document.getElementById("rows");
+  if (!calls.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty">No open calls right now.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = calls.map(c => {
+    const linkHtml = c.url
+      ? `<a class="apply" href="${c.url}" target="_blank" rel="noopener">Apply →</a>`
+      : "—";
+    const statusText = c.status.replace("_", " ");
+    return `<tr>
+      <td class="scheme">${c.title}</td>
+      <td class="deadline">${c.display}</td>
+      <td><span class="badge ${c.status}">${statusText}</span></td>
+      <td>${linkHtml}</td>
+    </tr>`;
+  }).join("");
+}
+
+loadRows()
+  .then(render)
   .catch(() => {
     document.getElementById("rows").innerHTML =
-      '<tr><td colspan="4" class="empty">Could not load data.</td></tr>';
+      `<tr><td colspan="4" class="empty">
+        Could not load data.<br>
+        <span class="retry" onclick="location.reload()">Tap to retry</span>
+      </td></tr>`;
   });
 </script>
 </body>
