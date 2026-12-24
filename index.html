@@ -18,10 +18,8 @@
       font-size: 22px;
       font-weight: 600;
     }
-    .wrap {
-      width: 100%;
-      overflow-x: hidden;
-    }
+    .wrap { width: 100%; }
+
     table {
       width: 100%;
       border-collapse: collapse;
@@ -46,26 +44,27 @@
       background: #0f172a;
       line-height: 1.3;
     }
-    /* Column widths — gives Scheme the most room and lets text wrap cleanly */
-    th:nth-child(1), td:nth-child(1) { width: 43%; }
+
+    /* Desktop column widths */
+    th:nth-child(1), td:nth-child(1) { width: 42%; }
     th:nth-child(2), td:nth-child(2) { width: 19%; }
     th:nth-child(3), td:nth-child(3) { width: 16%; }
-    th:nth-child(4), td:nth-child(4) { width: 13%; }
-    th:nth-child(5), td:nth-child(5) { width: 9%; }
+    th:nth-child(4), td:nth-child(4) { width: 12%; }
+    th:nth-child(5), td:nth-child(5) { width: 11%; }
 
     tr:hover td { background: #1e293b; }
-    .scheme { font-weight: 500; }
+    .scheme { font-weight: 500; color: #f1f5f9; }
     .agency { color: #cbd5e1; }
     .deadline { color: #cbd5e1; }
 
     .badge {
-      padding: 2px 7px;
+      padding: 3px 9px;
       border-radius: 999px;
       font-size: 11px;
       font-weight: 600;
       display: inline-block;
       line-height: 1.35;
-      white-space: normal;
+      white-space: nowrap;
       text-align: center;
     }
     .open { background: #166534; color: #bbf7d0; }
@@ -77,16 +76,12 @@
       color: #7dd3fc;
       text-decoration: none;
       font-weight: 500;
-      white-space: normal;
+      white-space: nowrap;
       display: inline-block;
     }
     a.apply:hover { text-decoration: underline; }
 
-    .empty {
-      color: #64748b;
-      padding: 40px 12px;
-      text-align: center;
-    }
+    .empty { color: #64748b; padding: 40px 12px; text-align: center; }
     .retry {
       display: inline-block;
       margin-top: 10px;
@@ -98,18 +93,82 @@
       cursor: pointer;
     }
 
-    /* Slightly tighter layout on narrow mobile screens */
-    @media (max-width: 600px) {
-      body { padding: 18px 8px; }
-      table { font-size: 13px; }
-      th, td { padding: 10px 5px; }
-      th { font-size: 10.5px; }
-      th:nth-child(1), td:nth-child(1) { width: 41%; }
-      th:nth-child(2), td:nth-child(2) { width: 19%; }
-      th:nth-child(3), td:nth-child(3) { width: 16%; }
-      th:nth-child(4), td:nth-child(4) { width: 14%; }
-      th:nth-child(5), td:nth-child(5) { width: 10%; }
-      .badge { font-size: 10px; padding: 2px 5px; }
+    /* ---------- Mobile card layout ---------- */
+    @media (max-width: 700px) {
+      body { padding: 18px 12px; }
+      h1 { font-size: 20px; margin-bottom: 14px; }
+
+      table, thead, tbody, th, td, tr { display: block; }
+      thead { display: none; } /* hide table headers on mobile */
+
+      table { font-size: 14px; }
+
+      tbody tr {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 6px 12px;
+        background: #131c2e;
+        border: 1px solid #1e293b;
+        border-radius: 10px;
+        padding: 14px;
+        margin-bottom: 12px;
+      }
+      tbody tr:hover td { background: transparent; }
+
+      td {
+        border: none;
+        padding: 0;
+        width: auto !important;
+        background: transparent !important;
+      }
+
+      /* Row 1: Scheme spans full width */
+      td.scheme {
+        grid-column: 1 / -1;
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 1.4;
+        color: #f8fafc;
+      }
+
+      /* Row 2: Agency (left) + Status badge (right) */
+      td.agency {
+        grid-column: 1;
+        font-size: 13px;
+        color: #94a3b8;
+        align-self: center;
+      }
+      td:nth-child(4) {
+        grid-column: 2;
+        justify-self: end;
+        align-self: center;
+      }
+
+      /* Row 3: Deadline (left, wraps nicely) + Apply (right) */
+      td.deadline {
+        grid-column: 1;
+        font-size: 13px;
+        color: #cbd5e1;
+        line-height: 1.45;
+      }
+      td.deadline::before {
+        content: "Deadline: ";
+        color: #64748b;
+        font-weight: 500;
+      }
+      td:nth-child(5) {
+        grid-column: 2;
+        justify-self: end;
+        align-self: start;
+        white-space: nowrap;
+      }
+      a.apply { font-size: 14px; }
+
+      td.empty, td[colspan] {
+        grid-column: 1 / -1;
+        text-align: center;
+        padding: 24px 8px;
+      }
     }
   </style>
 </head>
@@ -147,8 +206,12 @@ function formatDisplay(dt) {
 
 function parseDeadline(raw) {
   if (!raw) return { iso: null, rolling: false, display: "—" };
-  const s = String(raw).trim();
+  let s = String(raw).trim();
   if (!s) return { iso: null, rolling: false, display: "—" };
+
+  // Fix common typo in source sheet
+  s = s.replace(/Deecmber/gi, "December");
+
   if (/rolling/i.test(s)) return { iso: null, rolling: true, display: "Rolling" };
 
   // Google Sheets Date(2026,5,15) format
@@ -176,6 +239,18 @@ function parseDeadline(raw) {
     if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
       const dt = new Date(Date.UTC(y, mo - 1, d));
       if (!isNaN(dt)) return { iso: dt.toISOString().slice(0,10), rolling: false, display: formatDisplay(dt) };
+    }
+  }
+
+  // Matches "31st March 2025", "25 February 2027", etc.
+  m = s.match(/(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9}),?\s+(\d{4})/);
+  if (m) {
+    for (const fmt of ["%d %b %Y", "%d %B %Y"]) {
+      const parsed = Date.parse(`${m[1]} ${m[2]} ${m[3]}`);
+      if (!isNaN(parsed)) {
+        const dt = new Date(parsed);
+        return { iso: dt.toISOString().slice(0,10), rolling: false, display: formatDisplay(dt) };
+      }
     }
   }
 
