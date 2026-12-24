@@ -1,0 +1,81 @@
+name: Update calls.json every 3 days
+
+on:
+  schedule:
+    - cron: "30 0 */3 * *"      # every 3rd day at 00:30 UTC (06:00 IST)
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/update.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch sheet and write calls.json
+        run: |
+          python3 - <<'PY'
+          import json, csv, io, urllib.request
+
+          SHEET_ID = "1t352KbG0gFpu_QK7BVjBrcwLy5Kthq4JmHRy_AtVHUM"
+          SHEET_NAME = "Sheet1"
+          UA = {"User-Agent": "Mozilla/5.0 (GitHubActions funding-bot)"}
+
+          def fetch(url):
+              req = urllib.request.Request(url, headers=UA)
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return r.read().decode("utf-8")
+
+          rows = []
+
+          # 1) Try opensheet JSON
+          try:
+              data = json.loads(fetch(f"https://opensheet.elk.sh/{SHEET_ID}/{SHEET_NAME}"))
+              for r in data:
+                  rows.append({
+                      "Scheme":   (r.get("Scheme") or r.get("Title") or "").strip(),
+                      "Agency":   (r.get("Agnecy") or r.get("Agency") or "").strip(),
+                      "Deadline": str(r.get("Deadline") or "").strip(),
+                      "Link":     (r.get("Link") or r.get("URL") or "").strip(),
+                  })
+          except Exception as e:
+              print("opensheet failed:", e)
+
+          # 2) Fallback: Google GViz CSV
+          if not rows:
+              csv_text = fetch(
+                  f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={SHEET_NAME}"
+              )
+              reader = csv.DictReader(io.StringIO(csv_text))
+              for r in reader:
+                  norm = {(k or "").strip().lower(): (v or "").strip() for k, v in r.items()}
+                  rows.append({
+                      "Scheme":   norm.get("scheme") or norm.get("title") or "",
+                      "Agency":   norm.get("agnecy") or norm.get("agency") or "",
+                      "Deadline": norm.get("deadline") or "",
+                      "Link":     norm.get("link") or norm.get("url") or "",
+                  })
+
+          rows = [r for r in rows if r["Scheme"]]
+          with open("calls.json", "w", encoding="utf-8") as f:
+              json.dump(rows, f, indent=2, ensure_ascii=False)
+
+          print(f"Wrote {len(rows)} rows")
+          PY
+
+      - name: Commit calls.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add calls.json
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Update calls.json $(date -u +%F)"
+            git push
+          fi
