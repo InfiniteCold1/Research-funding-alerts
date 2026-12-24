@@ -14,7 +14,8 @@
       color: #e2e8f0;
     }
     h1 { margin: 0 0 20px; font-size: 22px; font-weight: 600; }
-    table { width: 100%; border-collapse: collapse; font-size: 15px; }
+    .wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 15px; }
     th, td {
       text-align: left;
       padding: 14px 10px;
@@ -28,8 +29,10 @@
       text-transform: uppercase;
       letter-spacing: 0.04em;
       background: #0f172a;
+      white-space: nowrap;
     }
     tr:hover td { background: #1e293b; }
+    .agency { color: #cbd5e1; white-space: nowrap; }
     .deadline { white-space: nowrap; color: #cbd5e1; }
     .scheme { font-weight: 500; }
     .badge {
@@ -66,19 +69,22 @@
 </head>
 <body>
   <h1>Funding Calls</h1>
-  <table>
-    <thead>
-      <tr>
-        <th>Scheme</th>
-        <th>Deadline</th>
-        <th>Status</th>
-        <th>Apply</th>
-      </tr>
-    </thead>
-    <tbody id="rows">
-      <tr><td colspan="4" class="empty">Loading…</td></tr>
-    </tbody>
-  </table>
+  <div class="wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Scheme</th>
+          <th>Agency</th>
+          <th>Deadline</th>
+          <th>Status</th>
+          <th>Apply</th>
+        </tr>
+      </thead>
+      <tbody id="rows">
+        <tr><td colspan="5" class="empty">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
 
 <script>
 const SHEET_ID = "1t352KbG0gFpu_QK7BVjBrcwLy5Kthq4JmHRy_AtVHUM";
@@ -86,7 +92,7 @@ const SHEET_NAME = "Sheet1";
 const JSONP_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=responseHandler:handleGViz&sheet=${encodeURIComponent(SHEET_NAME)}&t=${Date.now()}`;
 
 // Cache settings — data stays the same for 3 days
-const CACHE_KEY = "funding_calls_cache_v1";
+const CACHE_KEY = "funding_calls_cache_v2";
 const CACHE_DURATION_MS = 3 * 24 * 60 * 60 * 1000; // 3 days
 
 let fetchDone = false;
@@ -102,6 +108,14 @@ function parseDeadline(raw) {
   const s = String(raw).trim();
   if (!s) return { iso: null, rolling: false, display: "—" };
   if (/rolling/i.test(s)) return { iso: null, rolling: true, display: "Rolling" };
+
+  // Google Sheets Date(2026,5,15) format
+  let dm = s.match(/^Date\((\d{4}),(\d{1,2}),(\d{1,2})\)/);
+  if (dm) {
+    const y = +dm[1], mo = +dm[2] + 1, d = +dm[3];
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    if (!isNaN(dt)) return { iso: dt.toISOString().slice(0,10), rolling: false, display: formatDisplay(dt) };
+  }
 
   let m = s.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
   if (m) {
@@ -156,7 +170,6 @@ function writeCache(rows) {
 
 // ---------- Rendering ----------
 function render(rows) {
-  // rows here are already normalized: {Scheme, Deadline, Link, Agency}
   const todayIso = new Date().toISOString().slice(0,10);
   const todayUtc = new Date(todayIso + "T00:00:00Z");
 
@@ -165,6 +178,7 @@ function render(rows) {
     const scheme = (row["Scheme"] || row["Title"] || "").trim();
     if (!scheme) continue;
 
+    const agency = (row["Agency"] || row["Agnecy"] || row["Organisation"] || "").trim();
     const dl = parseDeadline(row["Deadline"]);
     const link = (row["Link"] || row["URL"] || "").trim();
 
@@ -183,6 +197,7 @@ function render(rows) {
 
     calls.push({
       title: scheme,
+      agency: agency || "—",
       deadline: dl.iso,
       display: dl.display,
       status,
@@ -194,7 +209,7 @@ function render(rows) {
 
   const tbody = document.getElementById("rows");
   if (!calls.length) {
-    tbody.innerHTML = '<tr><td colspan="4" class="empty">No open calls right now.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="empty">No open calls right now.</td></tr>';
     return;
   }
 
@@ -205,6 +220,7 @@ function render(rows) {
     const statusText = c.status.replace("_", " ");
     return `<tr>
       <td class="scheme">${c.title}</td>
+      <td class="agency">${c.agency}</td>
       <td class="deadline">${c.display}</td>
       <td><span class="badge ${c.status}">${statusText}</span></td>
       <td>${linkHtml}</td>
@@ -214,7 +230,7 @@ function render(rows) {
 
 function showError() {
   document.getElementById("rows").innerHTML =
-    `<tr><td colspan="4" class="empty">
+    `<tr><td colspan="5" class="empty">
       Could not load data.<br>
       <span class="retry" onclick="location.reload()">Tap to retry</span>
     </td></tr>`;
@@ -238,7 +254,6 @@ function tryFetch() {
 function onFetchFail() {
   const cached = readCache();
   if (cached) {
-    // Fall back to whatever cached data we have (even stale)
     render(cached.rows);
   } else {
     showError();
@@ -259,16 +274,20 @@ window.handleGViz = function(response) {
     const obj = {};
     r.c.forEach((cell, i) => {
       const key = cols[i] || `col${i}`;
-      obj[key] = cell && cell.v !== null && cell.v !== undefined ? String(cell.v) : "";
+      if (cell && cell.v !== null && cell.v !== undefined) {
+        obj[key] = (cell.f !== undefined && cell.f !== null) ? String(cell.f) : String(cell.v);
+      } else {
+        obj[key] = "";
+      }
     });
     return obj;
   });
 
   const normalized = rows.map(r => ({
     Scheme: r["scheme"] || r["title"] || r["col0"] || "",
+    Agency: r["agnecy"] || r["agency"] || r["organisation"] || r["organization"] || r["col1"] || "",
     Deadline: r["deadline"] || r["col2"] || "",
-    Link: r["link"] || r["url"] || r["col3"] || "",
-    Agency: r["agnecy"] || r["agency"] || r["col1"] || ""
+    Link: r["link"] || r["url"] || r["col3"] || ""
   }));
 
   writeCache(normalized);
@@ -281,12 +300,10 @@ window.handleGViz = function(response) {
   const isFresh = cached && (Date.now() - cached.timestamp) < CACHE_DURATION_MS;
 
   if (isFresh) {
-    // Within 3 days — show cached table instantly, no fetching, no loading text
     render(cached.rows);
     return;
   }
 
-  // Cache missing or older than 3 days — fetch fresh data (original behavior)
   tryFetch();
 })();
 </script>
