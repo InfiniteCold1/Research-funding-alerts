@@ -81,18 +81,14 @@
   </table>
 
 <script>
-const SHEET_URL = "https://opensheet.elk.sh/1t352KbG0gFpu_QK7BVjBrcwLy5Kthq4JmHRy_AtVHUM/Sheet1";
-const BUST = "?t=" + Date.now();
+// Google Sheet ID extracted from the opensheet URL
+const SHEET_ID = "1t352KbG0gFpu_QK7BVjBrcwLy5Kthq4JmHRy_AtVHUM";
+const SHEET_NAME = "Sheet1";
 
-// Direct first, then several CORS-friendly proxies.
-// Some Indian ISPs block opensheet.elk.sh directly — the proxies fetch
-// it server-side and hand the JSON back to the browser.
-const SOURCES = [
-  SHEET_URL + BUST,
-  "https://api.allorigins.win/raw?url=" + encodeURIComponent(SHEET_URL + BUST),
-  "https://corsproxy.io/?" + encodeURIComponent(SHEET_URL + BUST),
-  "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(SHEET_URL + BUST)
-];
+// JSONP endpoint (no CORS)
+const JSONP_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=responseHandler:handleGViz&sheet=${encodeURIComponent(SHEET_NAME)}&t=${Date.now()}`;
+
+let resolved = false;
 
 function formatDisplay(dt) {
   return dt.toLocaleDateString("en-GB", {
@@ -135,23 +131,10 @@ function parseDeadline(raw) {
   return { iso: null, rolling: false, display: s };
 }
 
-async function loadRows() {
-  let lastError = null;
-  for (const url of SOURCES) {
-    try {
-      const res = await fetch(url, { cache: "no-store" });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const data = await res.json();
-      if (Array.isArray(data)) return data;
-      throw new Error("Response is not an array");
-    } catch (err) {
-      lastError = err;
-    }
-  }
-  throw lastError || new Error("All sources failed");
-}
-
 function render(rows) {
+  if (resolved) return;
+  resolved = true;
+
   const todayIso = new Date().toISOString().slice(0,10);
   const todayUtc = new Date(todayIso + "T00:00:00Z");
 
@@ -207,15 +190,56 @@ function render(rows) {
   }).join("");
 }
 
-loadRows()
-  .then(render)
-  .catch(() => {
-    document.getElementById("rows").innerHTML =
-      `<tr><td colspan="4" class="empty">
-        Could not load data.<br>
-        <span class="retry" onclick="location.reload()">Tap to retry</span>
-      </td></tr>`;
+// Callback invoked by the GViz JSONP response
+window.handleGViz = function(response) {
+  if (!response || !response.table || !response.table.rows) {
+    fail();
+    return;
+  }
+
+  const cols = response.table.cols.map(c => (c.label || c.id || "").toLowerCase().trim());
+  const rows = response.table.rows.map(r => {
+    const obj = {};
+    r.c.forEach((cell, i) => {
+      const key = cols[i] || `col${i}`;
+      obj[key] = cell && cell.v !== null && cell.v !== undefined ? String(cell.v) : "";
+    });
+    return obj;
   });
+
+  // Normalize known column names (case-insensitive, handles "Agnecy" typo)
+  const normalized = rows.map(r => ({
+    Scheme: r["scheme"] || r["title"] || r["col0"] || "",
+    Deadline: r["deadline"] || r["col2"] || "",
+    Link: r["link"] || r["url"] || r["col3"] || "",
+    Agency: r["agnecy"] || r["agency"] || r["col1"] || ""
+  }));
+
+  render(normalized);
+};
+
+function fail() {
+  if (resolved) return;
+  resolved = true;
+  document.getElementById("rows").innerHTML =
+    `<tr><td colspan="4" class="empty">
+      Could not load data.<br>
+      <span class="retry" onclick="location.reload()">Tap to retry</span>
+    </td></tr>`;
+}
+
+// Load via JSONP
+(function loadJSONP() {
+  const s = document.createElement("script");
+  s.src = JSONP_URL;
+  s.onerror = fail;
+  document.body.appendChild(s);
+
+  // Timeout fallback (10s)
+  setTimeout(() => {
+    if (!resolved) fail();
+  }, 10000);
+})();
 </script>
 </body>
 </html>
