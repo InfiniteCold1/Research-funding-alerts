@@ -87,16 +87,6 @@
   </div>
 
 <script>
-const SHEET_ID = "1t352KbG0gFpu_QK7BVjBrcwLy5Kthq4JmHRy_AtVHUM";
-const SHEET_NAME = "Sheet1";
-const JSONP_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=responseHandler:handleGViz&sheet=${encodeURIComponent(SHEET_NAME)}&t=${Date.now()}`;
-
-// Cache settings — data stays the same for 3 days
-const CACHE_KEY = "funding_calls_cache_v2";
-const CACHE_DURATION_MS = 3 * 24 * 60 * 60 * 1000; // 3 days
-
-let fetchDone = false;
-
 function formatDisplay(dt) {
   return dt.toLocaleDateString("en-GB", {
     day: "2-digit", month: "short", year: "numeric", timeZone: "UTC"
@@ -146,29 +136,6 @@ function parseDeadline(raw) {
   return { iso: null, rolling: false, display: s };
 }
 
-// ---------- Cache helpers ----------
-function readCache() {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    if (!raw) return null;
-    const data = JSON.parse(raw);
-    if (!data || !Array.isArray(data.rows) || !data.timestamp) return null;
-    return data;
-  } catch {
-    return null;
-  }
-}
-
-function writeCache(rows) {
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({
-      rows: rows,
-      timestamp: Date.now()
-    }));
-  } catch {}
-}
-
-// ---------- Rendering ----------
 function render(rows) {
   const todayIso = new Date().toISOString().slice(0,10);
   const todayUtc = new Date(todayIso + "T00:00:00Z");
@@ -228,84 +195,19 @@ function render(rows) {
   }).join("");
 }
 
-function showError() {
-  document.getElementById("rows").innerHTML =
-    `<tr><td colspan="5" class="empty">
-      Could not load data.<br>
-      <span class="retry" onclick="location.reload()">Tap to retry</span>
-    </td></tr>`;
-}
-
-// ---------- JSONP fetch ----------
-function tryFetch() {
-  fetchDone = false;
-  const s = document.createElement("script");
-  s.src = JSONP_URL;
-  s.onerror = () => {
-    if (!fetchDone) { fetchDone = true; onFetchFail(); }
-  };
-  document.body.appendChild(s);
-
-  setTimeout(() => {
-    if (!fetchDone) { fetchDone = true; onFetchFail(); }
-  }, 10000);
-}
-
-function onFetchFail() {
-  const cached = readCache();
-  if (cached) {
-    render(cached.rows);
-  } else {
-    showError();
-  }
-}
-
-window.handleGViz = function(response) {
-  if (fetchDone) return;
-  fetchDone = true;
-
-  if (!response || !response.table || !response.table.rows) {
-    onFetchFail();
-    return;
-  }
-
-  const cols = response.table.cols.map(c => (c.label || c.id || "").toLowerCase().trim());
-  const rows = response.table.rows.map(r => {
-    const obj = {};
-    r.c.forEach((cell, i) => {
-      const key = cols[i] || `col${i}`;
-      if (cell && cell.v !== null && cell.v !== undefined) {
-        obj[key] = (cell.f !== undefined && cell.f !== null) ? String(cell.f) : String(cell.v);
-      } else {
-        obj[key] = "";
-      }
-    });
-    return obj;
+fetch("calls.json?t=" + Date.now())
+  .then(r => {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  })
+  .then(render)
+  .catch(() => {
+    document.getElementById("rows").innerHTML =
+      `<tr><td colspan="5" class="empty">
+        Could not load data.<br>
+        <span class="retry" onclick="location.reload()">Tap to retry</span>
+      </td></tr>`;
   });
-
-  const normalized = rows.map(r => ({
-    Scheme: r["scheme"] || r["title"] || r["col0"] || "",
-    Agency: r["agnecy"] || r["agency"] || r["organisation"] || r["organization"] || r["col1"] || "",
-    Deadline: r["deadline"] || r["col2"] || "",
-    Link: r["link"] || r["url"] || r["col3"] || ""
-  }));
-
-  writeCache(normalized);
-  render(normalized);
-};
-
-// ---------- Boot ----------
-(function init() {
-  const cached = readCache();
-  const isFresh = cached && (Date.now() - cached.timestamp) < CACHE_DURATION_MS;
-
-  if (isFresh) {
-    render(cached.rows);
-    return;
-  }
-
-  tryFetch();
-})();
 </script>
 </body>
 </html>
