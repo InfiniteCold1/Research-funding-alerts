@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Funding Calls</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font: 15px/1.55 system-ui, -apple-system, Segoe UI, sans-serif;
+      margin: 0;
+      padding: 28px 16px;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    h1 { margin: 0 0 20px; font-size: 22px; font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; font-size: 15px; }
+    th, td {
+      text-align: left;
+      padding: 14px 10px;
+      border-bottom: 1px solid #1e293b;
+      vertical-align: middle;
+    }
+    th {
+      color: #94a3b8;
+      font-weight: 600;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: #0f172a;
+    }
+    tr:hover td { background: #1e293b; }
+    .deadline { white-space: nowrap; color: #cbd5e1; }
+    .scheme { font-weight: 500; }
+    .badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      display: inline-block;
+    }
+    .open { background: #166534; color: #bbf7d0; }
+    .closing_soon { background: #92400e; color: #fde68a; }
+    .rolling { background: #1e40af; color: #bfdbfe; }
+    .unknown { background: #334155; color: #94a3b8; }
+    a.apply {
+      color: #7dd3fc;
+      text-decoration: none;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    a.apply:hover { text-decoration: underline; }
+    .empty { color: #64748b; padding: 40px 12px; text-align: center; }
+  </style>
+</head>
+<body>
+  <h1>Funding Calls</h1>
+  <table>
+    <thead>
+      <tr>
+        <th>Scheme</th>
+        <th>Deadline</th>
+        <th>Status</th>
+        <th>Apply</th>
+      </tr>
+    </thead>
+    <tbody id="rows">
+      <tr><td colspan="4" class="empty">Loading…</td></tr>
+    </tbody>
+  </table>
+
+<script>
+const SHEET_URL = "https://opensheet.elk.sh/1t352KbG0gFpu_QK7BVjBrcwLy5Kthq4JmHRy_AtVHUM/Sheet1";
+
+function formatDisplay(dt) {
+  return dt.toLocaleDateString("en-GB", {
+    day: "2-digit", month: "short", year: "numeric", timeZone: "UTC"
+  });
+}
+
+function parseDeadline(raw) {
+  if (!raw) return { iso: null, rolling: false, display: "—" };
+  const s = String(raw).trim();
+  if (!s) return { iso: null, rolling: false, display: "—" };
+  if (/rolling/i.test(s)) return { iso: null, rolling: true, display: "Rolling" };
+
+  let m = s.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+  if (m) {
+    const y = +m[1], mo = +m[2], d = +m[3];
+    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+      const dt = new Date(Date.UTC(y, mo - 1, d));
+      if (!isNaN(dt)) return { iso: dt.toISOString().slice(0,10), rolling: false, display: formatDisplay(dt) };
+    }
+  }
+
+  m = s.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);
+  if (m) {
+    let a = +m[1], b = +m[2], y = +m[3];
+    let d = a, mo = b;
+    if (mo > 12 && d <= 12) { d = b; mo = a; }
+    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+      const dt = new Date(Date.UTC(y, mo - 1, d));
+      if (!isNaN(dt)) return { iso: dt.toISOString().slice(0,10), rolling: false, display: formatDisplay(dt) };
+    }
+  }
+
+  const parsed = Date.parse(s);
+  if (!isNaN(parsed)) {
+    const dt = new Date(parsed);
+    return { iso: dt.toISOString().slice(0,10), rolling: false, display: formatDisplay(dt) };
+  }
+
+  return { iso: null, rolling: false, display: s };
+}
+
+fetch(SHEET_URL + "?t=" + Date.now())
+  .then(r => r.json())
+  .then(rows => {
+    const todayIso = new Date().toISOString().slice(0,10);
+    const todayUtc = new Date(todayIso + "T00:00:00Z");
+
+    const calls = [];
+    for (const row of rows) {
+      const scheme = (row["Scheme"] || row["Title"] || "").trim();
+      if (!scheme) continue;
+
+      const dl = parseDeadline(row["Deadline"]);
+      const link = (row["Link"] || row["URL"] || "").trim();
+
+      let status = "unknown";
+      if (dl.rolling) {
+        status = "rolling";
+      } else if (dl.iso) {
+        const dlDate = new Date(dl.iso + "T00:00:00Z");
+        const delta = Math.round((dlDate - todayUtc) / 86400000);
+        if (delta < 0) status = "closed";
+        else if (delta <= 7) status = "closing_soon";
+        else status = "open";
+      }
+
+      if (status === "closed") continue;
+
+      calls.push({
+        title: scheme,
+        deadline: dl.iso,
+        display: dl.display,
+        status,
+        url: link
+      });
+    }
+
+    calls.sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
+
+    const tbody = document.getElementById("rows");
+    if (!calls.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="empty">No open calls right now.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = calls.map(c => {
+      const linkHtml = c.url
+        ? `<a class="apply" href="${c.url}" target="_blank" rel="noopener">Apply →</a>`
+        : "—";
+      const statusText = c.status.replace("_", " ");
+      return `<tr>
+        <td class="scheme">${c.title}</td>
+        <td class="deadline">${c.display}</td>
+        <td><span class="badge ${c.status}">${statusText}</span></td>
+        <td>${linkHtml}</td>
+      </tr>`;
+    }).join("");
+  })
+  .catch(() => {
+    document.getElementById("rows").innerHTML =
+      '<tr><td colspan="4" class="empty">Could not load data.</td></tr>';
+  });
+</script>
+</body>
+</html>
