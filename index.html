@@ -2,24 +2,35 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Funding Calls</title>
+  <title>Active Call For Research Proposal</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
     * { box-sizing: border-box; }
     body {
       font: 15px/1.55 system-ui, -apple-system, Segoe UI, sans-serif;
       margin: 0;
-      padding: 28px 16px;
+      padding: 24px 16px;
       background: #0f172a;
       color: #e2e8f0;
     }
-    h1 { margin: 0 0 20px; font-size: 22px; font-weight: 600; }
-    table { width: 100%; border-collapse: collapse; font-size: 15px; }
+    h1 { margin: 0 0 20px; font-size: 21px; font-weight: 600; }
+    .wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    table {
+      width: 100%;
+      min-width: 620px;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
     th, td {
       text-align: left;
-      padding: 14px 10px;
+      padding: 12px 10px;
       border-bottom: 1px solid #1e293b;
-      vertical-align: middle;
+      vertical-align: top;
+      word-break: break-word;
     }
     th {
       color: #94a3b8;
@@ -28,30 +39,23 @@
       text-transform: uppercase;
       letter-spacing: 0.04em;
       background: #0f172a;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      white-space: nowrap;
     }
     tr:hover td { background: #1e293b; }
-    .deadline { white-space: nowrap; color: #cbd5e1; }
-    .scheme { font-weight: 500; }
-    .badge {
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      white-space: nowrap;
-      display: inline-block;
-    }
-    .open { background: #166534; color: #bbf7d0; }
-    .closing_soon { background: #92400e; color: #fde68a; }
-    .rolling { background: #1e40af; color: #bfdbfe; }
-    .unknown { background: #334155; color: #94a3b8; }
-    a.apply {
+    a {
       color: #7dd3fc;
       text-decoration: none;
       font-weight: 500;
-      white-space: nowrap;
     }
-    a.apply:hover { text-decoration: underline; }
-    .empty { color: #64748b; padding: 40px 12px; text-align: center; }
+    a:hover { text-decoration: underline; }
+    .status {
+      color: #94a3b8;
+      padding: 28px 8px;
+      text-align: center;
+    }
     .retry {
       display: inline-block;
       margin-top: 10px;
@@ -59,187 +63,315 @@
       border-radius: 6px;
       background: #1e293b;
       color: #7dd3fc;
-      text-decoration: none;
       cursor: pointer;
+      border: 1px solid #334155;
+      font: inherit;
     }
   </style>
 </head>
 <body>
-  <h1>Funding Calls</h1>
-  <table>
-    <thead>
-      <tr>
-        <th>Scheme</th>
-        <th>Deadline</th>
-        <th>Status</th>
-        <th>Apply</th>
-      </tr>
-    </thead>
-    <tbody id="rows">
-      <tr><td colspan="4" class="empty">Loading…</td></tr>
-    </tbody>
-  </table>
+  <h1>Active Call For Research Proposal</h1>
+
+  <div class="wrap" id="tableWrap" style="display:none">
+    <table>
+      <thead id="thead"></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="status" id="status">Loading…</div>
 
 <script>
-// Google Sheet ID extracted from the opensheet URL
-const SHEET_ID = "1t352KbG0gFpu_QK7BVjBrcwLy5Kthq4JmHRy_AtVHUM";
-const SHEET_NAME = "Sheet1";
+const TARGET = "https://bitmesra.ac.in/Other-Department-Pages/content/1/202/698";
+const BASE_URL = "https://bitmesra.ac.in";
 
-// JSONP endpoint (no CORS)
-const JSONP_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=responseHandler:handleGViz&sheet=${encodeURIComponent(SHEET_NAME)}&t=${Date.now()}`;
+// Multiple fetch routes. HTML proxies first; Jina (renders JS) as reliable fallback.
+const SOURCES = [
+  { type: "html", url: "https://test.cors.workers.dev/?" + TARGET },
+  { type: "html", url: "https://api.allorigins.win/raw?url=" + encodeURIComponent(TARGET) },
+  { type: "html", url: "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(TARGET) },
+  { type: "html", url: "https://corsproxy.io/?url=" + encodeURIComponent(TARGET) },
+  { type: "html", url: "https://api.cors.lol/?url=" + encodeURIComponent(TARGET) },
+  { type: "md",   url: "https://r.jina.ai/" + TARGET },
+  { type: "allorigins", url: "https://api.allorigins.win/get?url=" + encodeURIComponent(TARGET) }
+];
 
-let resolved = false;
+const KEYWORDS = [
+  "scheme", "agency", "deadline", "link", "research", "proposal",
+  "funding", "sponsor", "title", "last date", "call for", "duration",
+  "details", "notification", "advertisement"
+];
 
-function formatDisplay(dt) {
-  return dt.toLocaleDateString("en-GB", {
-    day: "2-digit", month: "short", year: "numeric", timeZone: "UTC"
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, m => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[m]));
+}
+
+function resolveHref(raw) {
+  if (!raw) return null;
+  const s = raw.trim();
+  if (!s || /^(javascript:|#|mailto:)/i.test(s)) return null;
+  try {
+    return new URL(s, BASE_URL + "/").href;
+  } catch {
+    return null;
+  }
+}
+
+function extractHtmlCell(td) {
+  const links = Array.from(td.querySelectorAll("a[href]"))
+    .map(a => {
+      const href = resolveHref(a.getAttribute("href"));
+      const text = (a.innerText || a.textContent || "").replace(/\s+/g, " ").trim();
+      return href ? { text: text || href, href } : null;
+    })
+    .filter(Boolean);
+
+  let text = (td.innerText || td.textContent || "").replace(/\s+/g, " ").trim();
+  let href = links.length ? links[0].href : null;
+
+  if (!href) {
+    const m = text.match(/https?:\/\/[^\s<>"']+/i);
+    if (m) href = m[0];
+  }
+
+  return { text, href };
+}
+
+function parseHtmlTable(table) {
+  const trs = Array.from(table.querySelectorAll("tr")).filter(tr => {
+    return tr.querySelectorAll("th,td").length >= 2;
   });
+  if (trs.length < 2) return null;
+
+  let headerIdx = -1;
+  for (let i = 0; i < trs.length; i++) {
+    if (trs[i].querySelectorAll("th").length >= 2) {
+      headerIdx = i;
+      break;
+    }
+  }
+  if (headerIdx === -1) headerIdx = 0;
+
+  const headerCells = Array.from(trs[headerIdx].querySelectorAll("th,td"));
+  const headers = headerCells.map(el =>
+    (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim()
+  );
+
+  if (headers.filter(Boolean).length < 2) return null;
+
+  const rows = [];
+  for (let i = headerIdx + 1; i < trs.length; i++) {
+    const tds = Array.from(trs[i].querySelectorAll("td"));
+    if (!tds.length) continue;
+    const cells = tds.map(extractHtmlCell);
+    if (cells.some(c => c.text)) rows.push(cells);
+  }
+
+  if (!rows.length) return null;
+  return { headers, rows };
 }
 
-function parseDeadline(raw) {
-  if (!raw) return { iso: null, rolling: false, display: "—" };
-  const s = String(raw).trim();
-  if (!s) return { iso: null, rolling: false, display: "—" };
-  if (/rolling/i.test(s)) return { iso: null, rolling: true, display: "Rolling" };
+function scoreTable(t) {
+  const headText = (t.headers || []).join(" ");
+  const bodyText = (t.rows || []).slice(0, 5).map(r =>
+    r.map(c => (typeof c === "string" ? c : c.text)).join(" ")
+  ).join(" ");
+  const text = (headText + " " + bodyText).toLowerCase();
 
-  let m = s.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
-  if (m) {
-    const y = +m[1], mo = +m[2], d = +m[3];
-    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
-      const dt = new Date(Date.UTC(y, mo - 1, d));
-      if (!isNaN(dt)) return { iso: dt.toISOString().slice(0,10), rolling: false, display: formatDisplay(dt) };
-    }
+  let score = 0;
+  for (const kw of KEYWORDS) {
+    if (text.includes(kw)) score += 25;
   }
+  score += Math.min((t.rows || []).length, 60) * 2;
+  score += (t.headers || []).length * 3;
 
-  m = s.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);
-  if (m) {
-    let a = +m[1], b = +m[2], y = +m[3];
-    let d = a, mo = b;
-    if (mo > 12 && d <= 12) { d = b; mo = a; }
-    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
-      const dt = new Date(Date.UTC(y, mo - 1, d));
-      if (!isNaN(dt)) return { iso: dt.toISOString().slice(0,10), rolling: false, display: formatDisplay(dt) };
-    }
+  if (/(menu|navigation|login|copyright|sitemap|home\s*\|)/i.test(text)) {
+    score -= 50;
   }
-
-  const parsed = Date.parse(s);
-  if (!isNaN(parsed)) {
-    const dt = new Date(parsed);
-    return { iso: dt.toISOString().slice(0,10), rolling: false, display: formatDisplay(dt) };
-  }
-
-  return { iso: null, rolling: false, display: s };
+  return score;
 }
 
-function render(rows) {
-  if (resolved) return;
-  resolved = true;
+function parseHtmlDocument(html) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const tables = Array.from(doc.querySelectorAll("table"));
+  let best = null;
+  let bestScore = -Infinity;
 
-  const todayIso = new Date().toISOString().slice(0,10);
-  const todayUtc = new Date(todayIso + "T00:00:00Z");
+  for (const table of tables) {
+    const parsed = parseHtmlTable(table);
+    if (!parsed) continue;
 
-  const calls = [];
-  for (const row of rows) {
-    const scheme = (row["Scheme"] || row["Title"] || "").trim();
-    if (!scheme) continue;
-
-    const dl = parseDeadline(row["Deadline"]);
-    const link = (row["Link"] || row["URL"] || "").trim();
-
-    let status = "unknown";
-    if (dl.rolling) {
-      status = "rolling";
-    } else if (dl.iso) {
-      const dlDate = new Date(dl.iso + "T00:00:00Z");
-      const delta = Math.round((dlDate - todayUtc) / 86400000);
-      if (delta < 0) status = "closed";
-      else if (delta <= 7) status = "closing_soon";
-      else status = "open";
+    let sc = scoreTable(parsed);
+    if (table.closest("#content, .content, main, article, .page-content, #main, .inner-content, .component-content")) {
+      sc += 35;
     }
+    if (sc > bestScore) {
+      bestScore = sc;
+      best = parsed;
+    }
+  }
+  return best;
+}
 
-    if (status === "closed") continue;
+function parseMdCell(raw) {
+  let text = String(raw || "").trim();
+  let href = null;
 
-    calls.push({
-      title: scheme,
-      deadline: dl.iso,
-      display: dl.display,
-      status,
-      url: link
-    });
+  const fullLink = text.match(/^\[([^\]]+)\]\(([^)]+)\)$/i);
+  if (fullLink) {
+    text = fullLink[1].trim();
+    href = resolveHref(fullLink[2]);
+  } else {
+    const inline = text.match(/\[([^\]]+)\]\(([^)]+)\)/i);
+    if (inline) {
+      href = resolveHref(inline[2]);
+      text = text.replace(inline[0], inline[1]).trim();
+    } else {
+      const rawUrl = text.match(/https?:\/\/[^\s<>)]+/i);
+      if (rawUrl) href = rawUrl[0];
+    }
+  }
+  text = text.replace(/\*\*/g, "").replace(/`/g, "").trim();
+  return { text, href };
+}
+
+function parseMarkdownTables(md) {
+  const lines = String(md || "").split(/\r?\n/);
+  const tables = [];
+
+  let i = 0;
+  while (i < lines.length) {
+    if (
+      lines[i].includes("|") &&
+      lines[i + 1] &&
+      /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])
+    ) {
+      const splitRow = line =>
+        line.replace(/^\s*\|/, "").replace(/\|\s*$/, "").split("|").map(s => s.trim());
+
+      const headers = splitRow(lines[i]).map(h =>
+        h.replace(/\*\*/g, "").replace(/`/g, "").trim()
+      );
+
+      let j = i + 2;
+      const rows = [];
+      while (j < lines.length && lines[j].includes("|") && lines[j].trim() !== "") {
+        if (/^\s*\|?\s*:?-{2,}/.test(lines[j])) {
+          j++;
+          continue;
+        }
+        rows.push(splitRow(lines[j]).map(parseMdCell));
+        j++;
+      }
+
+      if (headers.filter(Boolean).length >= 2 && rows.length) {
+        tables.push({ headers, rows });
+      }
+      i = j;
+    } else {
+      i++;
+    }
   }
 
-  calls.sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
-
-  const tbody = document.getElementById("rows");
-  if (!calls.length) {
-    tbody.innerHTML = '<tr><td colspan="4" class="empty">No open calls right now.</td></tr>';
-    return;
+  let best = null;
+  let bestScore = -Infinity;
+  for (const t of tables) {
+    const sc = scoreTable(t);
+    if (sc > bestScore) {
+      bestScore = sc;
+      best = t;
+    }
   }
+  return best;
+}
 
-  tbody.innerHTML = calls.map(c => {
-    const linkHtml = c.url
-      ? `<a class="apply" href="${c.url}" target="_blank" rel="noopener">Apply →</a>`
-      : "—";
-    const statusText = c.status.replace("_", " ");
-    return `<tr>
-      <td class="scheme">${c.title}</td>
-      <td class="deadline">${c.display}</td>
-      <td><span class="badge ${c.status}">${statusText}</span></td>
-      <td>${linkHtml}</td>
-    </tr>`;
+async function fetchText(url, timeoutMs = 12000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal, cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return await res.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function renderTable(headers, rows) {
+  const colCount = Math.max(
+    headers.length,
+    ...rows.map(r => r.length)
+  );
+
+  const paddedHeaders = Array.from({ length: colCount }, (_, i) =>
+    headers[i] || ""
+  );
+
+  document.getElementById("thead").innerHTML =
+    "<tr>" + paddedHeaders.map(h => `<th>${escapeHtml(h)}</th>`).join("") + "</tr>";
+
+  document.getElementById("tbody").innerHTML = rows.map(row => {
+    return "<tr>" + Array.from({ length: colCount }, (_, i) => {
+      const cell = row[i] || { text: "", href: null };
+      const text = cell.text ?? "";
+      const href = cell.href;
+
+      let content;
+      if (href) {
+        content = `<a href="${escapeHtml(href)}" target="_blank" rel="noopener">${escapeHtml(text || href)}</a>`;
+      } else {
+        content = escapeHtml(text).replace(/\n/g, "<br>");
+      }
+      return `<td>${content}</td>`;
+    }).join("") + "</tr>";
   }).join("");
+
+  document.getElementById("status").style.display = "none";
+  document.getElementById("tableWrap").style.display = "block";
 }
 
-// Callback invoked by the GViz JSONP response
-window.handleGViz = function(response) {
-  if (!response || !response.table || !response.table.rows) {
-    fail();
-    return;
+function showError() {
+  const status = document.getElementById("status");
+  status.style.display = "block";
+  status.innerHTML =
+    `Could not load the table.<br><button class="retry" onclick="location.reload()">Tap to retry</button>`;
+}
+
+async function load() {
+  const status = document.getElementById("status");
+  status.style.display = "block";
+  status.textContent = "Loading…";
+
+  for (const src of SOURCES) {
+    try {
+      const text = await fetchText(src.url);
+      let parsed = null;
+
+      if (src.type === "html") {
+        parsed = parseHtmlDocument(text);
+      } else if (src.type === "allorigins") {
+        const data = JSON.parse(text);
+        if (data && typeof data.contents === "string") {
+          parsed = parseHtmlDocument(data.contents);
+        }
+      } else if (src.type === "md") {
+        parsed = parseMarkdownTables(text);
+      }
+
+      if (parsed && parsed.rows && parsed.rows.length) {
+        renderTable(parsed.headers, parsed.rows);
+        return;
+      }
+    } catch (err) {
+      console.warn("Source failed:", src.url, err);
+    }
   }
-
-  const cols = response.table.cols.map(c => (c.label || c.id || "").toLowerCase().trim());
-  const rows = response.table.rows.map(r => {
-    const obj = {};
-    r.c.forEach((cell, i) => {
-      const key = cols[i] || `col${i}`;
-      obj[key] = cell && cell.v !== null && cell.v !== undefined ? String(cell.v) : "";
-    });
-    return obj;
-  });
-
-  // Normalize known column names (case-insensitive, handles "Agnecy" typo)
-  const normalized = rows.map(r => ({
-    Scheme: r["scheme"] || r["title"] || r["col0"] || "",
-    Deadline: r["deadline"] || r["col2"] || "",
-    Link: r["link"] || r["url"] || r["col3"] || "",
-    Agency: r["agnecy"] || r["agency"] || r["col1"] || ""
-  }));
-
-  render(normalized);
-};
-
-function fail() {
-  if (resolved) return;
-  resolved = true;
-  document.getElementById("rows").innerHTML =
-    `<tr><td colspan="4" class="empty">
-      Could not load data.<br>
-      <span class="retry" onclick="location.reload()">Tap to retry</span>
-    </td></tr>`;
+  showError();
 }
 
-// Load via JSONP
-(function loadJSONP() {
-  const s = document.createElement("script");
-  s.src = JSONP_URL;
-  s.onerror = fail;
-  document.body.appendChild(s);
-
-  // Timeout fallback (10s)
-  setTimeout(() => {
-    if (!resolved) fail();
-  }, 10000);
-})();
+load();
 </script>
 </body>
 </html>
