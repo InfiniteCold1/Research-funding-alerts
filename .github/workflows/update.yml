@@ -24,11 +24,11 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Run merge script
+      - name: Run BIT Mesra scraper
         run: python merge_calls.py
 
       - name: Auto-commit calls.json
         uses: stefanzweifel/git-auto-commit-action@v5
         with:
-          commit_message: "Update calls.json $(date -u +%F)"
+          commit_message: "Update BIT Mesra calls.json $(date -u +%F)"
           file_pattern: calls.json
