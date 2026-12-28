@@ -4,14 +4,15 @@ import sys
 import urllib.request
 from datetime import date
 
+JINA_URL = "https://r.jina.ai/https://bitmesra.ac.in/Other-Department-Pages/content/1/202/698"
 OUT = "calls.json"
-UA = {"User-Agent": "Mozilla/5.0"}
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
 ROLLING_RE = re.compile(
     r"(throughout\s+the\s+year|rolling\s+call|rolling|always\s+open|open\s*/\s*rolling)",
     re.I,
 )
-EXPIRED_RE = re.compile(r"\b(expired|closed|inactive)\b", re.I)
+EXPIRED_RE = re.compile(r"\b(link\s*expired|expired|closed|inactive)\b", re.I)
 
 
 def get(url, timeout=60):
@@ -46,8 +47,14 @@ def balance_brackets(s):
 
 
 def extract_link(block):
-    links = re.findall(r"\[[^\]]*\]\((https?://[^)\s]+)\)", block)
-    return links[0].rstrip(".,;)") if links else ""
+    md_links = re.findall(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", block)
+    for label, url in md_links:
+        if re.search(r"apply|submit|application|portal|login|pdf|notification", label, re.I):
+            return url.rstrip(".,;)")
+    if md_links:
+        return md_links[0][1].rstrip(".,;)")
+    raw = re.search(r"https?://[^\s<>)\]\"']+", block)
+    return raw.group(0).rstrip(".,;)") if raw else ""
 
 
 def clean_title(raw):
@@ -62,45 +69,57 @@ def clean_title(raw):
     return clean(t)
 
 
-def normalize_agency(raw):
-    s = clean(raw)
-    low = s.lower()
+def normalize_agency(raw, title="", link=""):
+    blob = f"{raw} {title} {link}".lower()
+    if ("icssr" in blob or "social science" in blob) and ("adbi" in blob or "asian development bank" in blob):
+        return "ICSSR & ADBI"
+    if ("icssr" in blob or "social science" in blob) and ("dfg" in blob or "german research" in blob):
+        return "ICSSR-DFG"
+    if ("dst" in blob or "science" in blob) and ("snsf" in blob or "swiss" in blob):
+        return "DST-SNSF"
     for key, val in [
-        ("icssr", "ICSSR"), ("icmr", "ICMR"), ("anrf", "ANRF"),
-        ("birac", "BIRAC"), ("drdo", "DRDO"), ("csir", "CSIR"),
-        ("embo", "EMBO"), ("igstc", "IGSTC"), ("dbt", "DBT"),
-        ("dst", "DST"), ("swiss", "DST-SNSF"), ("snsf", "DST-SNSF"),
-        ("dfg", "ICSSR-DFG"), ("adbi", "ICSSR & ADBI"),
-        ("neograf", "NeoGraf"), ("bilink", "BILINK"),
+        ("icmr", "ICMR"), ("birac", "BIRAC"), ("anrf", "ANRF"),
+        ("drdo", "DRDO"), ("csir", "CSIR"), ("embo", "EMBO"),
+        ("igstc", "IGSTC"), ("nbhm", "NBHM"), ("brns", "BRNS"),
+        ("dbt", "DBT"), ("dst", "DST"), ("meity", "MeITy"),
+        ("mnre", "MNRE"), ("neograf", "NeoGraf"), ("bilink", "BILINK"),
         ("steel", "Ministry of Steel"), ("mospi", "MoSPI"),
         ("ncpor", "NCPOR"), ("ugc", "UGC"),
     ]:
-        if key in low:
+        if key in blob:
             return val
-    m = re.search(r"\(([A-Z][A-Z0-9&./-]{1,12})\)", s)
-    return m.group(1) if m else (s[:60] if s else "—")
+    m = re.search(r"\(([A-Z][A-Z0-9&./-]{1,12})\)", clean(raw))
+    return m.group(1) if m else (clean(raw)[:60] if clean(raw) else "—")
 
 
 def parse_dd_mm_yyyy(s):
-    m = re.search(r"\b(\d{2})-(\d{2})-(\d{4})\b", s)
+    """
+    Strictly parse DD-MM-YYYY as Day-Month-Year.
+    Returns ISO YYYY-MM-DD or None.
+    """
+    m = re.search(r"\b(\d{1,2})-(\d{1,2})-(\d{4})\b", clean(s))
     if not m:
         return None
+    day, month, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    if not (1 <= month <= 12 and 1 <= day <= 31):
+        return None
     try:
-        return date(int(m.group(3)), int(m.group(2)), int(m.group(1))).isoformat()
-    except Exception:
+        return date(year, month, day).isoformat()
+    except ValueError:
         return None
 
 
-def fetch_jina():
-    text = get("https://r.jina.ai/https://bitmesra.ac.in/Other-Department-Pages/content/1/202/698")
+def fetch_bitmesra():
+    text = get(JINA_URL)
     blocks = re.split(r"➡\s*\d+\s*", text)[1:]
     out = []
+
     for block in blocks:
         block = clean(block)
         if not block or EXPIRED_RE.search(block):
             continue
 
-        m_date = re.search(r"\b(\d{2}-\d{2}-\d{4})\b", block)
+        m_date = re.search(r"\b(\d{1,2}-\d{1,2}-\d{4})\b", block)
         m_roll = ROLLING_RE.search(block)
         m_ns = re.search(r"Not\s+specified", block, re.I)
 
@@ -111,7 +130,7 @@ def fetch_jina():
             pos = m_date.start()
             iso = parse_dd_mm_yyyy(m_date.group(1))
             if not iso or iso < date.today().isoformat():
-                continue
+                continue  # Drop expired dates
             deadline = iso
 
         if m_roll and m_roll.start() < pos:
@@ -127,7 +146,7 @@ def fetch_jina():
 
         agency_raw = block[:pos].strip()
         rest = block[pos:].strip()
-        rest = re.sub(r"^\d{2}-\d{2}-\d{4}\s*", "", rest)
+        rest = re.sub(r"^\d{1,2}-\d{1,2}-\d{4}\s*", "", rest)
         rest = re.sub(
             r"^(Throughout\s+the\s+year|Rolling\s+call|Rolling|Always\s+Open|Open\s*/\s*Rolling|Not\s+specified)\s*",
             "", rest, flags=re.I
@@ -137,27 +156,28 @@ def fetch_jina():
         if not title or len(title) < 5:
             continue
 
+        link = extract_link(block)
         out.append({
             "Scheme": title,
-            "Agency": normalize_agency(agency_raw),
+            "Agency": normalize_agency(agency_raw, title, link),
             "Deadline": deadline,
-            "Link": extract_link(block),
+            "Link": link,
         })
     return out
 
 
 def main():
     try:
-        rows = fetch_jina()
+        rows = fetch_bitmesra()
     except Exception as e:
-        print(f"Fetch failed: {e}")
+        print(f"Scrape failed: {e}")
         rows = []
 
     if not rows:
-        # CRITICAL: Do NOT crash the workflow. Keep existing calls.json and exit 0.
-        print("No valid rows fetched. Keeping existing calls.json unchanged.")
+        print("No valid active rows fetched; keeping existing calls.json unchanged.")
         sys.exit(0)
 
+    # Deduplicate by normalized title
     seen = set()
     merged = []
     for r in rows:
@@ -168,9 +188,10 @@ def main():
         merged.append(r)
 
     def sort_key(x):
-        if re.match(r"^\d{4}-\d{2}-\d{2}$", x["Deadline"]):
-            return (0, x["Deadline"], x["Scheme"].lower())
-        if x["Deadline"].lower() == "not specified":
+        dl = x["Deadline"]
+        if re.match(r"^\d{4}-\d{2}-\d{2}$", dl):
+            return (0, dl, x["Scheme"].lower())
+        if dl.lower() == "not specified":
             return (2, "", x["Scheme"].lower())
         return (1, "", x["Scheme"].lower())
 
@@ -179,7 +200,7 @@ def main():
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(merged, f, indent=2, ensure_ascii=False)
 
-    print(f"Wrote {len(merged)} calls to {OUT}")
+    print(f"Wrote {len(merged)} accurate calls to {OUT}")
     sys.exit(0)
 
 
