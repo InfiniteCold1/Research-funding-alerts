@@ -2,35 +2,25 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Funding Calls</title>
+  <title>Active Call for Proposals</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
     * { box-sizing: border-box; }
     body {
-      font: 15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif;
+      font: 15px/1.55 system-ui, -apple-system, Segoe UI, sans-serif;
       margin: 0;
-      padding: 24px 14px;
+      padding: 28px 16px;
       background: #0f172a;
       color: #e2e8f0;
     }
-    h1 {
-      margin: 0 0 18px;
-      font-size: 22px;
-      font-weight: 600;
-    }
-    .wrap { width: 100%; }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      table-layout: fixed;
-      font-size: 14.5px;
-    }
+    h1 { margin: 0 0 20px; font-size: 22px; font-weight: 600; }
+    .wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 15px; }
     th, td {
       text-align: left;
-      padding: 12px 8px;
+      padding: 14px 10px;
       border-bottom: 1px solid #1e293b;
-      vertical-align: top;
+      vertical-align: middle;
       white-space: normal;
       overflow-wrap: anywhere;
       word-break: break-word;
@@ -38,40 +28,30 @@
     th {
       color: #94a3b8;
       font-weight: 600;
-      font-size: 11.5px;
+      font-size: 12px;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       background: #0f172a;
-      line-height: 1.3;
+      white-space: nowrap;
     }
-
-    /* Desktop column widths */
-    th:nth-child(1), td:nth-child(1) { width: 42%; }
-    th:nth-child(2), td:nth-child(2) { width: 19%; }
-    th:nth-child(3), td:nth-child(3) { width: 16%; }
-    th:nth-child(4), td:nth-child(4) { width: 12%; }
-    th:nth-child(5), td:nth-child(5) { width: 11%; }
-
     tr:hover td { background: #1e293b; }
-    .scheme { font-weight: 500; color: #f1f5f9; }
     .agency { color: #cbd5e1; }
     .deadline { color: #cbd5e1; }
-
+    .scheme { font-weight: 500; color: #f1f5f9; }
     .badge {
-      padding: 3px 9px;
+      padding: 3px 10px;
       border-radius: 999px;
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 600;
+      white-space: nowrap;
       display: inline-block;
       line-height: 1.35;
-      white-space: nowrap;
       text-align: center;
     }
     .open { background: #166534; color: #bbf7d0; }
     .closing_soon { background: #92400e; color: #fde68a; }
     .rolling { background: #1e40af; color: #bfdbfe; }
     .unknown { background: #334155; color: #94a3b8; }
-
     a.apply {
       color: #7dd3fc;
       text-decoration: none;
@@ -80,7 +60,6 @@
       display: inline-block;
     }
     a.apply:hover { text-decoration: underline; }
-
     .empty { color: #64748b; padding: 40px 12px; text-align: center; }
     .retry {
       display: inline-block;
@@ -93,21 +72,19 @@
       cursor: pointer;
     }
 
-    /* ---------- Mobile card layout ---------- */
     @media (max-width: 700px) {
       body { padding: 18px 12px; }
       h1 { font-size: 20px; margin-bottom: 14px; }
-
+      .wrap { overflow-x: hidden; }
       table, thead, tbody, th, td, tr { display: block; }
       thead { display: none; }
-      table { font-size: 14px; }
-
+      table { min-width: 0; font-size: 14px; }
       tbody tr {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas:
-          "scheme   scheme"
-          "agency   status"
+          "scheme scheme"
+          "agency status"
           "deadline apply";
         gap: 8px 12px;
         align-items: center;
@@ -118,15 +95,12 @@
         margin-bottom: 12px;
       }
       tbody tr:hover td { background: transparent; }
-
       td {
         border: none;
         padding: 0;
         width: auto !important;
         background: transparent !important;
       }
-
-      /* Row 1: Scheme */
       td.scheme {
         grid-area: scheme;
         font-size: 15px;
@@ -135,22 +109,17 @@
         color: #f8fafc;
         margin-bottom: 2px;
       }
-
-      /* Row 2: Agency (left) + Status badge (right) */
       td.agency {
         grid-area: agency;
         font-size: 13px;
         color: #94a3b8;
         align-self: center;
       }
-      td.status-cell,
-      td:nth-child(4) {
+      td.status-cell, td:nth-child(4) {
         grid-area: status;
         justify-self: end;
         align-self: center;
       }
-
-      /* Row 3: Deadline (left) + Apply (right) */
       td.deadline {
         grid-area: deadline;
         font-size: 13px;
@@ -163,16 +132,13 @@
         color: #64748b;
         font-weight: 500;
       }
-      td.apply-cell,
-      td:nth-child(5) {
+      td.apply-cell, td:nth-child(5) {
         grid-area: apply;
         justify-self: end;
         align-self: center;
         white-space: nowrap;
       }
       a.apply { font-size: 14px; font-weight: 600; }
-
-      /* Loading / empty / error messages */
       td.empty, td[colspan] {
         grid-column: 1 / -1;
         text-align: center;
@@ -182,7 +148,7 @@
   </style>
 </head>
 <body>
-  <h1>Funding Calls</h1>
+  <h1>Active Call for Proposals</h1>
   <div class="wrap">
     <table>
       <thead>
@@ -207,106 +173,91 @@ function escapeHtml(s) {
   }[m]));
 }
 
-function formatDisplay(dt) {
+function norm(s) {
+  return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function formatDisplay(iso) {
+  // Force UTC so date never shifts by -1 day in IST/local timezone
+  const dt = new Date(iso + "T00:00:00Z");
   return dt.toLocaleDateString("en-GB", {
     day: "2-digit", month: "short", year: "numeric", timeZone: "UTC"
   });
 }
 
-function parseDeadline(raw) {
-  if (!raw) return { iso: null, rolling: false, display: "—" };
-  let s = String(raw).trim();
-  if (!s) return { iso: null, rolling: false, display: "—" };
-
-  s = s.replace(/Deecmber/gi, "December");
-  if (/rolling/i.test(s)) return { iso: null, rolling: true, display: "Rolling" };
-
-  let dm = s.match(/^Date\((\d{4}),(\d{1,2}),(\d{1,2})\)/);
-  if (dm) {
-    const y = +dm[1], mo = +dm[2] + 1, d = +dm[3];
-    const dt = new Date(Date.UTC(y, mo - 1, d));
-    if (!isNaN(dt)) return { iso: dt.toISOString().slice(0,10), rolling: false, display: formatDisplay(dt) };
-  }
-
-  let m = s.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
-  if (m) {
-    const y = +m[1], mo = +m[2], d = +m[3];
-    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
-      const dt = new Date(Date.UTC(y, mo - 1, d));
-      if (!isNaN(dt)) return { iso: dt.toISOString().slice(0,10), rolling: false, display: formatDisplay(dt) };
-    }
-  }
-
-  m = s.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);
-  if (m) {
-    let a = +m[1], b = +m[2], y = +m[3];
-    let d = a, mo = b;
-    if (mo > 12 && d <= 12) { d = b; mo = a; }
-    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
-      const dt = new Date(Date.UTC(y, mo - 1, d));
-      if (!isNaN(dt)) return { iso: dt.toISOString().slice(0,10), rolling: false, display: formatDisplay(dt) };
-    }
-  }
-
-  m = s.match(/(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9}),?\s+(\d{4})/);
-  if (m) {
-    const parsed = Date.parse(`${m[1]} ${m[2]} ${m[3]}`);
-    if (!isNaN(parsed)) {
-      const dt = new Date(parsed);
-      return { iso: dt.toISOString().slice(0,10), rolling: false, display: formatDisplay(dt) };
-    }
-  }
-
-  const parsed = Date.parse(s);
-  if (!isNaN(parsed)) {
-    const dt = new Date(parsed);
-    return { iso: dt.toISOString().slice(0,10), rolling: false, display: formatDisplay(dt) };
-  }
-
-  return { iso: null, rolling: false, display: s };
-}
-
 function render(rows) {
-  const todayIso = new Date().toISOString().slice(0,10);
+  const todayIso = new Date().toISOString().slice(0, 10);
   const todayUtc = new Date(todayIso + "T00:00:00Z");
 
+  const seen = new Set();
   const calls = [];
+
   for (const row of rows) {
-    const scheme = (row["Scheme"] || row["Title"] || "").trim();
+    const scheme = String(row.Scheme || row.Title || "").trim();
     if (!scheme) continue;
 
-    const agency = (row["Agency"] || row["Agnecy"] || row["Organisation"] || "").trim();
-    const dl = parseDeadline(row["Deadline"]);
-    const link = (row["Link"] || row["URL"] || "").trim();
+    const agency = String(row.Agency || row.Agnecy || "—").trim() || "—";
+    const rawDl = String(row.Deadline || "").trim();
+    const url = String(row.Link || row.URL || "").trim();
 
-    let status = "unknown";
-    if (dl.rolling) {
-      status = "rolling";
-    } else if (dl.iso) {
-      const dlDate = new Date(dl.iso + "T00:00:00Z");
-      const delta = Math.round((dlDate - todayUtc) / 86400000);
-      if (delta < 0) status = "closed";
-      else if (delta <= 7) status = "closing_soon";
-      else status = "open";
+    const key = norm(scheme).slice(0, 80);
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    if (/rolling|throughout|always open|open\s*\/\s*rolling/i.test(rawDl)) {
+      calls.push({
+        title: scheme,
+        agency,
+        deadline: "Rolling",
+        display: "Rolling",
+        status: "rolling",
+        url,
+        sortGroup: 2
+      });
+      continue;
     }
 
-    if (status === "closed") continue;
+    const m = rawDl.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) {
+      const iso = `${m[1]}-${m[2]}-${m[3]}`;
+      if (iso < todayIso) continue; // Hide expired
+
+      const dlUtc = new Date(iso + "T00:00:00Z");
+      const delta = Math.round((dlUtc - todayUtc) / 86400000);
+
+      calls.push({
+        title: scheme,
+        agency,
+        deadline: iso,
+        display: formatDisplay(iso),
+        status: delta <= 7 ? "closing_soon" : "open",
+        url,
+        sortGroup: 0
+      });
+      continue;
+    }
 
     calls.push({
       title: scheme,
-      agency: agency || "—",
-      deadline: dl.iso,
-      display: dl.display,
-      status,
-      url: link
+      agency,
+      deadline: rawDl || "Not specified",
+      display: rawDl || "Not specified",
+      status: "unknown",
+      url,
+      sortGroup: 1
     });
   }
 
-  calls.sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999"));
+  calls.sort((a, b) => {
+    if (a.sortGroup !== b.sortGroup) return a.sortGroup - b.sortGroup;
+    if (a.sortGroup === 0) return a.deadline.localeCompare(b.deadline);
+    if (a.sortGroup === 1) return a.display.localeCompare(b.display);
+    return a.title.toLowerCase().localeCompare(b.title.toLowerCase());
+  });
 
   const tbody = document.getElementById("rows");
   if (!calls.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="empty">No open calls right now.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="empty">No active calls right now.</td></tr>';
     return;
   }
 
@@ -314,7 +265,7 @@ function render(rows) {
     const linkHtml = c.url
       ? `<a class="apply" href="${escapeHtml(c.url)}" target="_blank" rel="noopener">Apply →</a>`
       : "—";
-    const statusText = c.status.replace("_", " ");
+    const statusText = c.status === "closing_soon" ? "closing soon" : c.status;
     return `<tr>
       <td class="scheme">${escapeHtml(c.title)}</td>
       <td class="agency">${escapeHtml(c.agency)}</td>
