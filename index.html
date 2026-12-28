@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Active Call for Proposals</title>
+  <title>Funding Calls</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
     * { box-sizing: border-box; }
@@ -148,7 +148,7 @@
   </style>
 </head>
 <body>
-  <h1>Active Call for Proposals</h1>
+  <h1>Funding Calls</h1>
   <div class="wrap">
     <table>
       <thead>
@@ -178,7 +178,6 @@ function norm(s) {
 }
 
 function formatDisplay(iso) {
-  // Force UTC so date never shifts by -1 day in IST/local timezone
   const dt = new Date(iso + "T00:00:00Z");
   return dt.toLocaleDateString("en-GB", {
     day: "2-digit", month: "short", year: "numeric", timeZone: "UTC"
@@ -200,7 +199,7 @@ function render(rows) {
     const rawDl = String(row.Deadline || "").trim();
     const url = String(row.Link || row.URL || "").trim();
 
-    const key = norm(scheme).slice(0, 80);
+    const key = norm(scheme).slice(0, 80) + "|" + norm(agency);
     if (seen.has(key)) continue;
     seen.add(key);
 
@@ -220,7 +219,7 @@ function render(rows) {
     const m = rawDl.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (m) {
       const iso = `${m[1]}-${m[2]}-${m[3]}`;
-      if (iso < todayIso) continue; // Hide expired
+      if (iso < todayIso) continue; // hide expired
 
       const dlUtc = new Date(iso + "T00:00:00Z");
       const delta = Math.round((dlUtc - todayUtc) / 86400000);
