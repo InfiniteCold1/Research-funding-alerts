@@ -2,7 +2,7 @@ name: Update funding calls
 
 on:
   schedule:
-    - cron: "30 0 * * *"   # daily 06:00 IST
+    - cron: "30 0 * * *"
   workflow_dispatch:
   push:
     paths:
@@ -24,9 +24,11 @@ jobs:
         with:
           python-version: "3.11"
 
-      - run: python merge_calls.py
+      - name: Run merge script
+        run: python merge_calls.py
 
-      - uses: stefanzweifel/git-auto-commit-action@v5
+      - name: Auto-commit calls.json
+        uses: stefanzweifel/git-auto-commit-action@v5
         with:
           commit_message: "Update calls.json $(date -u +%F)"
           file_pattern: calls.json
