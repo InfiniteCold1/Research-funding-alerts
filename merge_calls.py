@@ -1,22 +1,22 @@
 import json
 import re
+import sys
 import urllib.request
 from datetime import date
 
-JINA_URL = "https://r.jina.ai/https://bitmesra.ac.in/Other-Department-Pages/content/1/202/698"
 OUT = "calls.json"
 UA = {"User-Agent": "Mozilla/5.0"}
 
 ROLLING_RE = re.compile(
-    r"(throughout the year|rolling call|always open|open\s*/\s*rolling)",
+    r"(throughout\s+the\s+year|rolling\s+call|rolling|always\s+open|open\s*/\s*rolling)",
     re.I,
 )
 EXPIRED_RE = re.compile(r"\b(expired|closed|inactive)\b", re.I)
 
 
-def get(url):
+def get(url, timeout=60):
     req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read().decode("utf-8-sig", errors="ignore")
 
 
@@ -81,40 +81,57 @@ def normalize_agency(raw):
     return m.group(1) if m else (s[:60] if s else "—")
 
 
-def main():
-    text = get(JINA_URL)
+def parse_dd_mm_yyyy(s):
+    m = re.search(r"\b(\d{2})-(\d{2})-(\d{4})\b", s)
+    if not m:
+        return None
+    try:
+        return date(int(m.group(3)), int(m.group(2)), int(m.group(1))).isoformat()
+    except Exception:
+        return None
+
+
+def fetch_jina():
+    text = get("https://r.jina.ai/https://bitmesra.ac.in/Other-Department-Pages/content/1/202/698")
     blocks = re.split(r"➡\s*\d+\s*", text)[1:]
     out = []
-
     for block in blocks:
         block = clean(block)
         if not block or EXPIRED_RE.search(block):
             continue
 
-        m_date = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", block)
+        m_date = re.search(r"\b(\d{2}-\d{2}-\d{4})\b", block)
         m_roll = ROLLING_RE.search(block)
-        m_ns = re.search(r"Not specified", block, re.I)
+        m_ns = re.search(r"Not\s+specified", block, re.I)
 
-        if m_date:
+        pos = 10**9
+        deadline = None
+
+        if m_date and m_date.start() < pos:
             pos = m_date.start()
-            deadline = m_date.group(1)
-            if deadline < date.today().isoformat():
-                continue  # hide expired
-        elif m_roll:
+            iso = parse_dd_mm_yyyy(m_date.group(1))
+            if not iso or iso < date.today().isoformat():
+                continue
+            deadline = iso
+
+        if m_roll and m_roll.start() < pos:
             pos = m_roll.start()
             deadline = "Rolling"
-        elif m_ns:
+
+        if m_ns and m_ns.start() < pos:
             pos = m_ns.start()
             deadline = "Not specified"
-        else:
-            continue  # unknown format, skip
+
+        if pos == 10**9 or not deadline:
+            continue
 
         agency_raw = block[:pos].strip()
         rest = block[pos:].strip()
-
-        # remove date/rolling token from start of rest
-        rest = re.sub(r"^\d{4}-\d{2}-\d{2}\s*", "", rest)
-        rest = re.sub(r"^(Throughout the year|Rolling call|Always Open|Open\s*/\s*Rolling|Not specified)\s*", "", rest, flags=re.I)
+        rest = re.sub(r"^\d{2}-\d{2}-\d{4}\s*", "", rest)
+        rest = re.sub(
+            r"^(Throughout\s+the\s+year|Rolling\s+call|Rolling|Always\s+Open|Open\s*/\s*Rolling|Not\s+specified)\s*",
+            "", rest, flags=re.I
+        )
 
         title = clean_title(rest)
         if not title or len(title) < 5:
@@ -126,11 +143,24 @@ def main():
             "Deadline": deadline,
             "Link": extract_link(block),
         })
+    return out
 
-    # dedupe by normalized title
+
+def main():
+    try:
+        rows = fetch_jina()
+    except Exception as e:
+        print(f"Fetch failed: {e}")
+        rows = []
+
+    if not rows:
+        # CRITICAL: Do NOT crash the workflow. Keep existing calls.json and exit 0.
+        print("No valid rows fetched. Keeping existing calls.json unchanged.")
+        sys.exit(0)
+
     seen = set()
     merged = []
-    for r in out:
+    for r in rows:
         key = norm(r["Scheme"])[:80]
         if key in seen:
             continue
@@ -150,6 +180,7 @@ def main():
         json.dump(merged, f, indent=2, ensure_ascii=False)
 
     print(f"Wrote {len(merged)} calls to {OUT}")
+    sys.exit(0)
 
 
 if __name__ == "__main__":
